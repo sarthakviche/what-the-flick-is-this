@@ -1,6 +1,7 @@
 <!doctype html>
 <html>
 <head>
+<title>what the flick</title>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; script-src 'self'">
 <link rel="stylesheet" href="../shared/doodle.css">
@@ -89,7 +90,7 @@
 <header>
   <img src="../../../assets/icon.png" alt="">
   <div>
-    <h1>what the <span class="flick">flick</span> is this?</h1>
+    <h1>what the <span class="flick">flick</span></h1>
     <p>point it at your slides. it explains. out loud.</p>
   </div>
 </header>
@@ -151,8 +152,8 @@
   </div>
 
   <div class="card">
-    <h2>groq key <span class="tag optional">optional</span></h2>
-    <p class="hint">faster ears: turns your voice into text with whisper, and saves your gemini quota for answers.</p>
+    <h2>groq key <span class="tag optional">optional, but way faster</span></h2>
+    <p class="hint">fast ears: your voice becomes text in about half a second. and when gemini is slow or busy, groq answers instead. free, no card needed.</p>
     <div class="key-input">
       <input id="GROQ_API_KEY" type="password" placeholder="paste it here (starts with gsk_...)" autocomplete="off" spellcheck="false">
       <button class="doodle small" data-reveal="GROQ_API_KEY">show</button>
@@ -165,7 +166,8 @@
         <li>open <a class="link" data-link="https://console.groq.com/keys">console.groq.com/keys</a> and sign up (google login works)</li>
         <li>click <b>create api key</b>, give it any name</li>
         <li>copy it right away (groq only shows it once) and paste it above</li>
-        <li>set <b>ears</b> below to <b>groq</b>, then <b>save</b></li>
+        <li>hit <b>save</b>. that's it, groq is used automatically once the key is there</li>
+        <li>never add a card or turn on billing anywhere, then it can never cost you a cent</li>
       </ol>
     </details>
   </div>
@@ -174,7 +176,8 @@
     <h2>knobs</h2>
     <label for="LLM_PROVIDER">brain</label>
     <select id="LLM_PROVIDER">
-      <option value="gemini">gemini (free, recommended)</option>
+      <option value="gemini">gemini (free, recommended. with a groq key, groq steps in when gemini is slow)</option>
+      <option value="groq">groq only (fastest, weaker at reading slides)</option>
       <option value="ollama">ollama on this laptop (offline, slower)</option>
     </select>
     <label for="STT_PROVIDER">ears (voice to text)</label>
@@ -208,12 +211,19 @@
       <option value="ctrl+shift">ctrl + shift</option>
       <option value="alt+shift">alt + shift</option>
     </select>
+    <label for="KEEP_MIC_READY">microphone</label>
+    <select id="KEEP_MIC_READY">
+      <option value="true">keep it ready (no clipped first word, windows shows the mic as in use)</option>
+      <option value="false">only open it while i hold the keys</option>
+    </select>
     <details>
       <summary>nerd stuff</summary>
       <label for="GEMINI_MODEL">gemini model id (blank = gemini-flash-lite-latest, the free model with the biggest daily quota)</label>
       <input id="GEMINI_MODEL" placeholder="gemini-flash-lite-latest" spellcheck="false">
       <label for="OLLAMA_MODEL">ollama model (needs <a class="link" data-link="https://ollama.com/">ollama</a> + a vision model)</label>
       <input id="OLLAMA_MODEL" placeholder="qwen3-vl:8b" spellcheck="false">
+      <label for="GROQ_VISION_MODEL">groq backup model (blank = qwen/qwen3.8-27b, "none" = never use groq for answers)</label>
+      <input id="GROQ_VISION_MODEL" placeholder="qwen/qwen3.8-27b" spellcheck="false">
     </details>
   </div>
 

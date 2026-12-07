@@ -1,5 +1,5 @@
 {
-  "name": "what-the-flick-is-this",
+  "name": "what-the-flick",
   "version": "0.1.0",
   "description": "Local, free, screen-aware AI study buddy for Windows. Fork of the Clicky idea.",
   "main": "src/main/main.js",

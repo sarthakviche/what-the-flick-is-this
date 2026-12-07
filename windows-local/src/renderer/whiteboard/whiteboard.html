@@ -1,6 +1,7 @@
 <!doctype html>
 <html>
 <head>
+<title>what the flick: whiteboard</title>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; img-src 'self' data:">
 <link rel="stylesheet" href="../shared/doodle.css">
@@ -26,6 +27,11 @@
   .snapshot img { display: block; width: 100%; height: auto; border: 2px solid #1f2a44; }
   .snapshot figcaption { font: 700 24px var(--font-title); color: #1f2a44; text-align: center; padding: 4px 0 2px; }
   .term-word { font: 700 26px var(--font-title); color: #1f2a44; background: #fff176; padding: 0 8px; border-radius: 4px; margin-right: 6px; display: inline-block; transform: rotate(-1deg); }
+  .line.thinking { color: #c8d8c8; font: 700 28px var(--font-title); }
+  .line.thinking .dots::after { content: "..."; display: inline-block; width: 1.2em; overflow: hidden; vertical-align: bottom; animation: dots 1.2s steps(4) infinite; }
+  .line.thinking .question { display: block; font: 19px var(--font-body); color: #a9bfa9; }
+  .line.problem { color: #ffb3b3; font: 700 26px var(--font-title); border: 2px dashed #ffb3b3; padding: 6px 12px; border-radius: var(--wobbly-radius); }
+  @keyframes dots { from { width: 0 } to { width: 1.2em } }
 </style>
 </head>
 <body>

@@ -74,3 +74,11 @@ test('math lines get LaTeX commands back when the model under-escaped them in JS
   assert.equal(plan.steps[0].board[0].content, '\\frac{a}{b} \\times \\beta');
   assert.equal(plan.steps[0].board[1].content, 'a\tb', 'only math lines are repaired');
 });
+
+test('extractCompletedRawSteps returns only finished steps from a reply that is still arriving', () => {
+  const { extractCompletedRawSteps } = require('../src/core/schema');
+  assert.deepEqual(extractCompletedRawSteps('{"mode":"answer","ste'), []);
+  const partialReply = '{"mode":"answer","steps":[{"say":"a } tricky \\" one","mark":{"type":"box"}},{"say":"unfinish';
+  assert.deepEqual(extractCompletedRawSteps(partialReply).map((rawStep) => rawStep.say), ['a } tricky " one']);
+  assert.equal(extractCompletedRawSteps('{"steps":[{"say":"x"},{"say":"y"}]}').length, 2);
+});

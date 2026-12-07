@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- "what the flick" mascot: a confused doodle face on a sticky note. Source of truth for icon.png, icon.ico and the README banner. -->
+  <defs>
+    <!-- Slight wobble so every line looks drawn by hand -->
+    <filter id="hand-drawn-wobble" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="2" seed="7" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="7" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <clipPath id="sticky-note-shape">
+      <path d="M58 78 L442 70 L452 404 L384 458 L66 452 Z"/>
+    </clipPath>
+  </defs>
+
+  <g filter="url(#hand-drawn-wobble)" stroke-linecap="round" stroke-linejoin="round">
+    <!-- sticky note with ruled lines and a folded corner -->
+    <g transform="rotate(-4 256 266)">
+      <path d="M58 78 L442 70 L452 404 L384 458 L66 452 Z" fill="#ffe98a"/>
+      <g clip-path="url(#sticky-note-shape)" stroke="#e8c95a" stroke-width="4">
+        <line x1="40" y1="160" x2="470" y2="156"/>
+        <line x1="40" y1="216" x2="470" y2="212"/>
+        <line x1="40" y1="272" x2="470" y2="268"/>
+        <line x1="40" y1="328" x2="470" y2="324"/>
+        <line x1="40" y1="384" x2="470" y2="380"/>
+      </g>
+      <line x1="112" y1="78" x2="114" y2="452" stroke="#ff8fb8" stroke-width="4"/>
+      <path d="M452 404 L384 458 L392 410 Z" fill="#f2cf48" stroke="#1f2a44" stroke-width="8"/>
+      <path d="M58 78 L442 70 L452 404 L384 458 L66 452 Z" fill="none" stroke="#1f2a44" stroke-width="10"/>
+    </g>
+
+    <!-- tape -->
+    <path d="M190 44 L318 52 L314 98 L186 90 Z" fill="#7fd7ff" fill-opacity="0.75" stroke="#1f2a44" stroke-width="5"/>
+
+    <!-- head -->
+    <ellipse cx="246" cy="292" rx="132" ry="126" fill="#fdf8ec" stroke="#1f2a44" stroke-width="10"/>
+    <!-- three scribbly hairs -->
+    <path d="M226 168 Q218 140 236 126" fill="none" stroke="#1f2a44" stroke-width="9"/>
+    <path d="M250 166 Q252 134 274 128" fill="none" stroke="#1f2a44" stroke-width="9"/>
+    <path d="M272 172 Q290 150 312 154" fill="none" stroke="#1f2a44" stroke-width="9"/>
+
+    <!-- eyebrows: one frowning, one shot up in disbelief -->
+    <path d="M168 240 L230 256" fill="none" stroke="#1f2a44" stroke-width="12"/>
+    <path d="M270 212 Q300 172 342 196" fill="none" stroke="#1f2a44" stroke-width="12"/>
+
+    <!-- eyes: squinting dot and a big wide eye -->
+    <circle cx="202" cy="288" r="12" fill="#1f2a44"/>
+    <circle cx="304" cy="270" r="30" fill="#ffffff" stroke="#1f2a44" stroke-width="8"/>
+    <circle cx="310" cy="276" r="12" fill="#1f2a44"/>
+
+    <!-- cheeks -->
+    <ellipse cx="176" cy="332" rx="20" ry="12" fill="#ff5fa2" fill-opacity="0.35"/>
+    <ellipse cx="330" cy="326" rx="20" ry="12" fill="#ff5fa2" fill-opacity="0.35"/>
+
+    <!-- wavy "huh?" mouth -->
+    <path d="M198 364 q13 -16 26 0 t26 0 t26 0 t26 0" fill="none" stroke="#1f2a44" stroke-width="9"/>
+
+    <!-- pen-blue motion marks: the head just did a double take -->
+    <path d="M96 236 Q84 270 96 304" fill="none" stroke="#2f6bff" stroke-width="8"/>
+    <path d="M72 250 Q64 272 72 292" fill="none" stroke="#2f6bff" stroke-width="7"/>
+
+    <!-- pink "?!" -->
+    <path d="M378 104 Q378 62 414 62 Q450 62 450 96 Q450 120 420 132 L418 158" fill="none" stroke="#ff5fa2" stroke-width="16"/>
+    <circle cx="417" cy="190" r="10" fill="#ff5fa2"/>
+    <path d="M476 58 L468 150" fill="none" stroke="#ff5fa2" stroke-width="16"/>
+    <circle cx="466" cy="184" r="10" fill="#ff5fa2"/>
+  </g>
+</svg>

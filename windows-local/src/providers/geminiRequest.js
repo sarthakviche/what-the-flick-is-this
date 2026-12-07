@@ -1,5 +1,5 @@
 'use strict';
-const { HttpError, RETRYABLE_STATUSES, postJson, sleep } = require('./http');
+const { HttpError, RETRYABLE_STATUSES, postJson, postJsonForServerSentEvents, sleep } = require('./http');
 
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
 // Free tier daily quotas are per model and Flash-Lite's is far larger than Flash's (reported around
@@ -38,14 +38,51 @@ function describeFinalFailure(lastError) {
 }
 
 /**
+ * Some models do not accept every thinking setting and answer 400 naming it. Then the same model
+ * is asked again without the setting.
+ */
+function isRejectedThinkingSetting(error, requestBody) {
+  return error instanceof HttpError && error.status === 400 && Boolean(requestBody?.generationConfig?.thinkingConfig) && /thinking/i.test(error.message);
+}
+
+function withoutThinkingSetting(requestBody) {
+  const { thinkingConfig: _removedThinkingConfig, ...generationConfigWithoutThinking } = requestBody.generationConfig;
+  return { ...requestBody, generationConfig: generationConfigWithoutThinking };
+}
+
+/** One request to one model, streamed when onStreamEvent is given. */
+async function sendOneGeminiRequest({ apiKey, modelName, requestBody, readResponse, onStreamEvent, fetchImplementation, timeoutMilliseconds, cancelSignal }) {
+  notifyRequestSent(modelName);
+  const modelUrl = `${GEMINI_BASE_URL}/models/${encodeURIComponent(modelName)}`;
+  const headers = { 'x-goog-api-key': apiKey };
+  if (onStreamEvent) {
+    await postJsonForServerSentEvents({
+      url: `${modelUrl}:streamGenerateContent?alt=sse`,
+      headers,
+      body: requestBody,
+      onEvent: (eventJson) => onStreamEvent(eventJson, modelName),
+      fetchImplementation,
+      timeoutMilliseconds,
+      cancelSignal,
+    });
+    return readResponse(null, modelName);
+  }
+  const responseJson = await postJson({ url: `${modelUrl}:generateContent`, headers, body: requestBody, fetchImplementation, timeoutMilliseconds, cancelSignal });
+  return readResponse(responseJson, modelName);
+}
+
+/**
  * Free tier Gemini often answers 503 "high demand" or 429. We wait briefly and move to the next
  * model, with at most MAXIMUM_ATTEMPTS_PER_QUESTION failed tries in total. A 404 means the model id
  * is retired, so we skip it for the rest of the question.
  * readResponse(responseJson, modelName) turns the JSON into the caller's result.
+ * With onStreamEvent the answer is streamed: onStreamEvent(eventJson, modelName) gets every piece
+ * as it arrives, and readResponse(null, modelName) is called once the stream has ended.
  */
-async function postToGeminiWithFallback({ apiKey, modelsToTry, body, readResponse, fetchImplementation = fetch, retryDelayMilliseconds = 1500, timeoutMilliseconds }) {
+async function postToGeminiWithFallback({ apiKey, modelsToTry, body, readResponse, onStreamEvent = null, fetchImplementation = fetch, retryDelayMilliseconds = 1500, timeoutMilliseconds, cancelSignal = null }) {
   let lastError = null;
   let attemptsMade = 0;
+  let requestBody = body;
   const retiredModels = new Set();
   // Busy servers are usually busy per model, so a 503 moves straight to the next model. If every
   // model was busy we go round once more, until the per question cap is reached.
@@ -53,17 +90,19 @@ async function postToGeminiWithFallback({ apiKey, modelsToTry, body, readRespons
     for (const modelName of modelsToTry) {
       if (retiredModels.has(modelName)) continue;
       if (attemptsMade >= MAXIMUM_ATTEMPTS_PER_QUESTION) throw describeFinalFailure(lastError);
-      notifyRequestSent(modelName);
       try {
-        const responseJson = await postJson({
-          url: `${GEMINI_BASE_URL}/models/${encodeURIComponent(modelName)}:generateContent`,
-          headers: { 'x-goog-api-key': apiKey },
-          body,
-          fetchImplementation,
-          timeoutMilliseconds,
-        });
-        return await readResponse(responseJson, modelName);
-      } catch (error) {
+        return await sendOneGeminiRequest({ apiKey, modelName, requestBody, readResponse, onStreamEvent, fetchImplementation, timeoutMilliseconds, cancelSignal });
+      } catch (firstError) {
+        let error = firstError;
+        if (isRejectedThinkingSetting(error, requestBody)) {
+          // Ask the same model again without the thinking setting. A 400 uses no quota.
+          requestBody = withoutThinkingSetting(requestBody);
+          try {
+            return await sendOneGeminiRequest({ apiKey, modelName, requestBody, readResponse, onStreamEvent, fetchImplementation, timeoutMilliseconds, cancelSignal });
+          } catch (secondError) {
+            error = secondError;
+          }
+        }
         const isRetiredModel = error instanceof HttpError && error.status === 404;
         const isRetryable = error instanceof HttpError && RETRYABLE_STATUSES.has(error.status);
         if (isRetiredModel) {

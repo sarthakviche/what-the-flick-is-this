@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/banner.png" alt="what the flick is this? banner" width="100%">
+<img src="assets/banner.png" alt="what the flick banner" width="100%">
 
-# what the flick is this?
+# what the flick
 
 **A free, screen-aware AI study buddy for Windows.** Hold a key, ask about the slide, PDF or diagram on your screen, and it explains it out loud while building an explainer card on a whiteboard. Made for students learning from PPTs and lecture notes, with no paid APIs.
 
@@ -128,7 +128,7 @@ From `windows-local/package.json`: `electron`, `kokoro-js`, `katex`, `mermaid`, 
 **Option A: one click**
 
 1. Clone or download this repo.
-2. Double-click **`start-what-the-flick.cmd`**. The first run installs dependencies (about 2 minutes) and creates a **what the flick is this** shortcut on your Desktop and in the Start menu.
+2. Double-click **`start-what-the-flick.cmd`**. The first run installs dependencies (about 2 minutes) and creates a **what the flick** shortcut on your Desktop and in the Start menu.
 3. The app opens on the **keys** page. Paste your Gemini key, click **test it**, then **save**.
 
 **Option B: terminal**

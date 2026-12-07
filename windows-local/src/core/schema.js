@@ -200,7 +200,56 @@ function parsePlanFromText(rawText, options = {}) {
   return { mode: 'answer', steps: trimmedText ? [{ say: trimmedText, screen: 1, mark: null, board: [], clearBoard: false }] : [] };
 }
 
+/**
+ * Streaming support: given the JSON text received so far, returns every step object in the
+ * "steps" array that is already complete. This lets the app speak step 1 while the model is
+ * still writing step 2. It scans characters and tracks strings and brace depth instead of
+ * parsing, because the text is cut off at an arbitrary point.
+ */
+function extractCompletedRawSteps(partialJsonText) {
+  const text = String(partialJsonText || '');
+  const stepsKeyMatch = /"steps"\s*:\s*\[/.exec(text);
+  if (!stepsKeyMatch) return [];
+  const completedRawSteps = [];
+  let isInsideString = false;
+  let isEscapedCharacter = false;
+  let braceDepth = 0;
+  let currentStepStartIndex = -1;
+  for (let characterIndex = stepsKeyMatch.index + stepsKeyMatch[0].length; characterIndex < text.length; characterIndex += 1) {
+    const character = text[characterIndex];
+    if (isInsideString) {
+      if (isEscapedCharacter) isEscapedCharacter = false;
+      else if (character === '\\') isEscapedCharacter = true;
+      else if (character === '"') isInsideString = false;
+      continue;
+    }
+    if (character === '"') isInsideString = true;
+    else if (character === '{') {
+      if (braceDepth === 0) currentStepStartIndex = characterIndex;
+      braceDepth += 1;
+    } else if (character === '}') {
+      braceDepth -= 1;
+      if (braceDepth === 0 && currentStepStartIndex !== -1) {
+        try {
+          completedRawSteps.push(JSON.parse(text.slice(currentStepStartIndex, characterIndex + 1)));
+        } catch (_ignored) {
+          // A step that does not parse is skipped; the final full parse is the safety net.
+        }
+        currentStepStartIndex = -1;
+      }
+    } else if (character === ']' && braceDepth === 0) {
+      break; // end of the steps array
+    }
+  }
+  return completedRawSteps;
+}
+
+/** Cleans one raw step. Returns null when the step has nothing to say, mark or write. */
+function normalizeStep(rawStep, options = {}) {
+  return normalizePlan({ steps: [rawStep] }, options).steps[0] || null;
+}
+
 module.exports = {
   MARK_TYPES, BOARD_KINDS, RESPONSE_MODES, RESPONSE_JSON_SCHEMA,
-  toGeminiSchema, normalizeMark, normalizePlan, parsePlanFromText, parseLegacyPointTag,
+  toGeminiSchema, normalizeMark, normalizePlan, normalizeStep, parsePlanFromText, parseLegacyPointTag, extractCompletedRawSteps,
 };

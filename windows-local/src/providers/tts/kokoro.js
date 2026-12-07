@@ -11,6 +11,34 @@ function splitIntoSentences(text) {
   return sentences.map((sentence) => sentence.trim()).filter(Boolean);
 }
 
+const LONG_OPENING_SENTENCE_WORD_COUNT = 12;
+const MINIMUM_WORDS_BEFORE_CLAUSE_BREAK = 4;
+
+/**
+ * Like splitIntoSentences, but a long first sentence is cut at its first comma (or ; : and dashes).
+ * Nothing can play until the first piece is generated, and Kokoro needed 5.6 s for one long
+ * sentence in our measurements versus 1.5 s for a short one. Cutting at punctuation keeps the
+ * pause natural.
+ */
+function splitIntoSpeechChunks(text) {
+  const sentences = splitIntoSentences(text);
+  if (sentences.length === 0) return sentences;
+  const openingSentence = sentences[0];
+  const openingWords = openingSentence.split(/\s+/);
+  if (openingWords.length <= LONG_OPENING_SENTENCE_WORD_COUNT) return sentences;
+  let charactersSeen = 0;
+  for (let wordIndex = 0; wordIndex < openingWords.length - MINIMUM_WORDS_BEFORE_CLAUSE_BREAK; wordIndex += 1) {
+    charactersSeen += openingWords[wordIndex].length + 1;
+    const isClauseEnd = /[,;:–—]$/.test(openingWords[wordIndex]) || openingWords[wordIndex + 1] === '-';
+    if (wordIndex + 1 >= MINIMUM_WORDS_BEFORE_CLAUSE_BREAK && isClauseEnd) {
+      const openingClause = openingSentence.slice(0, charactersSeen).trim();
+      const restOfOpeningSentence = openingSentence.slice(charactersSeen).trim();
+      return [openingClause, restOfOpeningSentence, ...sentences.slice(1)].filter(Boolean);
+    }
+  }
+  return sentences;
+}
+
 /**
  * Natural sounding local voice (Kokoro), free and offline after the first model download.
  * If the model is not ready yet (first download) or fails to load, it speaks with the fallback
@@ -75,7 +103,7 @@ class KokoroTtsProvider {
   /** Starts generating a step's audio early so it is ready when the step is reached. */
   prepare(text) {
     if (!this.isModelReady) return;
-    for (const sentence of splitIntoSentences(text)) {
+    for (const sentence of splitIntoSpeechChunks(text)) {
       if (!this.preparedSentenceAudioByText.has(sentence)) this.preparedSentenceAudioByText.set(sentence, this.requestSentenceAudio(sentence));
     }
   }
@@ -96,7 +124,7 @@ class KokoroTtsProvider {
   async speak(text) {
     const runNumberAtStart = this.speechRunNumber;
     if (!(await this.isUsable())) return this.fallbackProvider.speak(text);
-    const sentences = splitIntoSentences(text);
+    const sentences = splitIntoSpeechChunks(text);
     // Ask for every sentence now; the worker makes them in order while earlier ones play.
     const sentenceAudioPromises = sentences.map((sentence) => this.takeSentenceAudio(sentence));
     for (const sentenceAudioPromise of sentenceAudioPromises) {
@@ -127,4 +155,4 @@ class KokoroTtsProvider {
   }
 }
 
-module.exports = { KokoroTtsProvider, splitIntoSentences };
+module.exports = { KokoroTtsProvider, splitIntoSentences, splitIntoSpeechChunks };

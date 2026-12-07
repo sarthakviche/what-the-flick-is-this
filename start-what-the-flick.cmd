@@ -1,7 +1,7 @@
 @echo off
-rem One click launcher for "what the flick is this?".
+rem One click launcher for "what the flick".
 rem First run: installs dependencies and puts a shortcut on your Desktop. After that it just starts the app.
-title what the flick is this?
+title what the flick
 cd /d "%~dp0windows-local"
 
 where node >nul 2>nul
@@ -27,7 +27,7 @@ if not exist "node_modules\electron\dist\electron.exe" (
   )
 )
 
-if not exist "%USERPROFILE%\Desktop\what the flick is this.lnk" (
+if not exist "%USERPROFILE%\Desktop\what the flick.lnk" (
   powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\create-desktop-shortcut.ps1" >nul 2>nul
 )
 

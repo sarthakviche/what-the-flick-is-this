@@ -2,8 +2,8 @@
 const questionBox = document.getElementById('question');
 const stateElement = document.getElementById('state');
 const detailElement = document.getElementById('detail');
-const SETTING_FIELD_IDS = ['GEMINI_API_KEY', 'GROQ_API_KEY', 'LLM_PROVIDER', 'STT_PROVIDER', 'TTS_PROVIDER', 'KOKORO_VOICE', 'PUSH_TO_TALK_KEYS', 'GEMINI_MODEL', 'OLLAMA_MODEL'];
-const DEFAULT_SELECT_VALUES = { LLM_PROVIDER: 'gemini', STT_PROVIDER: 'auto', TTS_PROVIDER: 'kokoro', KOKORO_VOICE: 'af_heart', PUSH_TO_TALK_KEYS: 'ctrl+alt' };
+const SETTING_FIELD_IDS = ['GEMINI_API_KEY', 'GROQ_API_KEY', 'LLM_PROVIDER', 'STT_PROVIDER', 'TTS_PROVIDER', 'KOKORO_VOICE', 'PUSH_TO_TALK_KEYS', 'KEEP_MIC_READY', 'GEMINI_MODEL', 'OLLAMA_MODEL', 'GROQ_VISION_MODEL'];
+const DEFAULT_SELECT_VALUES = { LLM_PROVIDER: 'gemini', STT_PROVIDER: 'auto', TTS_PROVIDER: 'kokoro', KOKORO_VOICE: 'af_heart', PUSH_TO_TALK_KEYS: 'ctrl+alt', KEEP_MIC_READY: 'true' };
 
 /* ---------- pages ---------- */
 function showPage(pageName) {
@@ -94,7 +94,10 @@ document.getElementById('testGemini').addEventListener('click', async () => {
 
 document.getElementById('testGroq').addEventListener('click', async () => {
   showResult('groqResult', { isOk: true, message: 'checking...' });
-  const checkResult = await window.flick.invoke('settings:test-groq', { apiKey: document.getElementById('GROQ_API_KEY').value.trim() });
+  const checkResult = await window.flick.invoke('settings:test-groq', {
+    apiKey: document.getElementById('GROQ_API_KEY').value.trim(),
+    visionModel: document.getElementById('GROQ_VISION_MODEL').value.trim(),
+  });
   showResult('groqResult', checkResult);
 });
 

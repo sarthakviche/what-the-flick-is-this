@@ -7,7 +7,8 @@ class BoardWindow {
   constructor({ onUserClosed }) {
     this.onUserClosed = onUserClosed;
     this.window = null;
-    this.pendingLines = [];
+    // Messages sent before the page finished loading wait here, in order.
+    this.pendingMessages = [];
     this.isRendererReady = false;
   }
 
@@ -27,19 +28,36 @@ class BoardWindow {
       backgroundColor: '#1f3b2d',
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
+    // A full screen PowerPoint slideshow is itself a topmost window, so the default always-on-top
+    // level could leave the board hidden behind the slides. 'screen-saver' sits above it.
+    this.window.setAlwaysOnTop(true, 'screen-saver');
+    this.window.setVisibleOnAllWorkspaces(true);
     this.isRendererReady = false;
     this.window.loadFile(path.join(__dirname, '..', 'renderer', 'whiteboard', 'whiteboard.html'));
     this.window.webContents.once('did-finish-load', () => {
       this.isRendererReady = true;
-      for (const line of this.pendingLines) this.window.webContents.send('board:append', line);
-      this.pendingLines = [];
+      for (const { channel, payload } of this.pendingMessages) this.window.webContents.send(channel, payload);
+      this.pendingMessages = [];
     });
     this.window.on('closed', () => { this.window = null; this.isRendererReady = false; });
+  }
+
+  sendToBoard(channel, payload) {
+    this.ensureWindow();
+    if (this.isRendererReady) this.window.webContents.send(channel, payload);
+    else this.pendingMessages.push({ channel, payload });
   }
 
   show() {
     this.ensureWindow();
     this.window.showInactive();
+    // Another topmost window may have come up since the board was last shown.
+    this.window.moveTop();
+  }
+
+  /** Loads the board page hidden at startup, so the first answer does not wait for KaTeX and Mermaid to load. */
+  preload() {
+    this.ensureWindow();
   }
 
   hide() {
@@ -52,14 +70,22 @@ class BoardWindow {
   }
 
   append(line) {
-    this.ensureWindow();
-    if (this.isRendererReady) this.window.webContents.send('board:append', line);
-    else this.pendingLines.push(line);
+    this.sendToBoard('board:append', line);
+  }
+
+  /** A "hmm, reading your screen..." note that goes away when the answer arrives. */
+  showThinking(questionText) {
+    this.sendToBoard('board:thinking', questionText);
+  }
+
+  showError(problemText) {
+    this.sendToBoard('board:error', problemText);
   }
 
   clear() {
-    this.pendingLines = [];
-    if (this.window && !this.window.isDestroyed() && this.isRendererReady) this.window.webContents.send('board:clear');
+    // Lines still waiting for the page are dropped; the clear itself still has to reach the page.
+    this.pendingMessages = this.pendingMessages.filter(({ channel }) => channel !== 'board:append');
+    this.sendToBoard('board:clear');
   }
 }
 
