@@ -1,4 +1,4 @@
-# what the flick is this (Windows, free, local)
+# what the flick (Windows, free, local)
 
 A hotkey-triggered, screen-aware study buddy for Windows. Hold a key, ask a question out loud, and it looks at your screen, answers out loud, **circles, boxes, underlines and points arrows at things on your screen**, and can **write step-by-step derivations and code walkthroughs on a whiteboard** while it talks.
 

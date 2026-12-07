@@ -8,8 +8,26 @@ const { buildSapiScript } = require('../src/providers/tts/sapi');
 const { SilentTtsProvider } = require('../src/providers/tts/none');
 const { createLlmProvider, createTtsProvider, createSttProvider } = require('../src/providers');
 
+// body also serves the same JSON as one server-sent event, for the streaming endpoint.
 function fakeResponse(status, bodyObject) {
-  return { ok: status < 400, status, text: async () => JSON.stringify(bodyObject) };
+  const bodyText = JSON.stringify(bodyObject);
+  return { ok: status < 400, status, text: async () => bodyText, body: [Buffer.from(`data: ${bodyText}
+
+`)] };
+}
+
+/** A streaming reply cut into the given text pieces, each sent as its own event. */
+function fakeStreamingResponse(textPieces, onPieceSent = () => {}) {
+  async function* streamBody() {
+    for (const textPiece of textPieces) {
+      yield Buffer.from(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: textPiece }] } }] })}
+
+`);
+      onPieceSent(textPiece);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  }
+  return { ok: true, status: 200, text: async () => '', body: streamBody() };
 }
 const sampleRequest = {
   systemPrompt: 'sys',
@@ -27,7 +45,7 @@ test('gemini builds the request with key header, schema, image and history roles
   });
   const plan = await provider.generatePlan(sampleRequest);
   assert.equal(plan.steps[0].mark.type, 'circle');
-  assert.match(calls[0].url, /models\/m1:generateContent$/);
+  assert.match(calls[0].url, /models\/m1:streamGenerateContent\?alt=sse$/);
   assert.equal(calls[0].init.headers['x-goog-api-key'], 'KEY');
   assert.ok(!calls[0].url.includes('KEY'), 'key must not be in the URL');
   const body = JSON.parse(calls[0].init.body);
@@ -141,4 +159,39 @@ test('gemini voice input also falls back when the first model is busy', async ()
     fetchImplementation: async (url) => (url.includes('busy') ? fakeResponse(503, {}) : geminiOk(' hello ')),
   });
   assert.equal(await provider.transcribe(Buffer.from('RIFF')), 'hello');
+});
+
+test('gemini streams: each step is handed out as soon as it is complete, before the reply ends', async () => {
+  const sentPieces = [];
+  const stepsWithPiecesSentSoFar = [];
+  const provider = new GeminiLlmProvider({
+    apiKey: 'K', model: 'm',
+    fetchImplementation: async () => fakeStreamingResponse(
+      ['{"mode":"answer","steps":[{"say":"first {brace} \\"quoted\\""', ',"board":[]},', '{"say":"sec', 'ond"}]}'],
+      (textPiece) => sentPieces.push(textPiece),
+    ),
+  });
+  const plan = await provider.generatePlan(sampleRequest, { onStep: (step) => stepsWithPiecesSentSoFar.push([step.say, sentPieces.length]) });
+  assert.deepEqual(plan.steps.map((step) => step.say), ['first {brace} "quoted"', 'second']);
+  assert.equal(stepsWithPiecesSentSoFar[0][0], 'first {brace} "quoted"');
+  assert.ok(stepsWithPiecesSentSoFar[0][1] < 4, 'step one must arrive before the last piece');
+  assert.equal(stepsWithPiecesSentSoFar.length, 2);
+});
+
+test('gemini asks low thinking, and retries the same model without it when the model rejects the setting', async () => {
+  const sentBodies = [];
+  const provider = new GeminiLlmProvider({
+    apiKey: 'K', model: 'm',
+    fetchImplementation: async (_url, init) => {
+      const sentBody = JSON.parse(init.body);
+      sentBodies.push(sentBody);
+      return sentBody.generationConfig.thinkingConfig
+        ? fakeResponse(400, { error: { message: 'Thinking level is not supported for this model.' } })
+        : geminiOk('{"steps":[{"say":"ok"}]}');
+    },
+  });
+  const plan = await provider.generatePlan(sampleRequest);
+  assert.equal(plan.steps[0].say, 'ok');
+  assert.equal(sentBodies[0].generationConfig.thinkingConfig.thinkingLevel, 'low');
+  assert.equal(sentBodies.length, 2);
 });

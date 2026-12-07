@@ -48,6 +48,9 @@ let pushToTalkHandle = null;
 let isMicToggledOn = false;
 let isQuitting = false;
 let providerSetupProblem = '';
+let captureScreensForQuestion = null;
+let screenshotsTakenAtKeyPress = null;
+let questionTimingStart = 0;
 
 function log(message) {
   console.log(`[flick] ${message}`);
@@ -82,7 +85,7 @@ function rebuildProviders() {
   providerSetupProblem = '';
   let llmProvider;
   try {
-    llmProvider = createLlmProvider(environment);
+    llmProvider = createLlmProvider(environment, log);
   } catch (error) {
     providerSetupProblem = error.message;
     llmProvider = createMissingKeyLlm(error.message);
@@ -156,7 +159,7 @@ function createPanelWindow() {
     height: 680,
     minWidth: 380,
     minHeight: 520,
-    title: 'what the flick is this?',
+    title: 'what the flick',
     icon: APP_ICON_PATH,
     autoHideMenuBar: true,
     backgroundColor: '#fdf8ec',
@@ -172,7 +175,7 @@ function createPanelWindow() {
 
 function createTray() {
   tray = new Tray(nativeImage.createFromPath(APP_ICON_PATH).resize({ width: 16, height: 16, quality: 'best' }));
-  tray.setToolTip('what the flick is this?');
+  tray.setToolTip('what the flick');
   tray.on('click', () => panelWindow.show());
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open panel', click: () => showPanelPage('ask') },
@@ -184,9 +187,30 @@ function createTray() {
   ]));
 }
 
+/**
+ * Whisper style models turn silence or breathing into stock phrases like "Thank you." When the
+ * transcript is only one of these, treat the press as having no speech.
+ */
+const PHRASES_HEARD_IN_SILENCE = new Set(['', 'you', 'thank you', 'thanks', 'thank you for watching', 'thanks for watching', 'bye', 'okay', 'ok', 'uh', 'um', 'hmm']);
+function isTranscriptOfSilence(transcript) {
+  const simplifiedTranscript = String(transcript || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
+  return PHRASES_HEARD_IN_SILENCE.has(simplifiedTranscript);
+}
+
+/** An accidental press ends quietly: nothing is transcribed, no screenshot leaves the laptop, no answer. */
+function ignoreAccidentalPress(reasonForLog) {
+  log(`press ignored: ${reasonForLog}`);
+  screenshotsTakenAtKeyPress = null; // only ever held in memory; dropping it means it is never sent
+  reportStatus('idle', 'Did not hear anything, so nothing was sent.');
+}
+
 async function startListening() {
   companionSession.cancelCurrentAnswer();
   reportStatus('listening', 'Release to send');
+  questionTimingStart = Date.now();
+  // The screen is captured now, while the user talks, instead of after they finish. It stays in
+  // memory and is only sent if they actually said something.
+  screenshotsTakenAtKeyPress = captureScreensForQuestion().catch((error) => { log(`early capture failed: ${error.message}`); return null; });
   try {
     await recorderController.start();
   } catch (error) {
@@ -195,23 +219,30 @@ async function startListening() {
 }
 
 async function stopListeningAndAnswer() {
-  reportStatus('thinking', 'Transcribing');
-  const wavBuffer = await recorderController.stop();
-  if (wavBuffer.length < MINIMUM_RECORDING_BYTES) { reportStatus('idle', 'Too short, hold the keys while you speak.'); return; }
+  const { wavBuffer, hasSpeech, speechDetails } = await recorderController.stop();
+  if (wavBuffer.length < MINIMUM_RECORDING_BYTES) { ignoreAccidentalPress('recording too short'); return; }
+  if (!hasSpeech) { ignoreAccidentalPress(`no speech detected ${JSON.stringify(speechDetails)}`); return; }
   if (!speechToText) {
+    screenshotsTakenAtKeyPress = null;
     reportStatus('error', providerSetupProblem || 'Voice input is off. Type your question in the panel instead.');
     return;
   }
+  const screenshotsPromise = screenshotsTakenAtKeyPress;
+  screenshotsTakenAtKeyPress = null;
+  reportStatus('thinking', 'Transcribing');
   try {
+    const transcriptionStartTime = Date.now();
     const transcript = await speechToText.transcribe(wavBuffer);
-    log(`heard: ${transcript}`);
-    await companionSession.ask(transcript);
+    log(`heard: ${transcript} (timing: transcribed in ${Date.now() - transcriptionStartTime} ms, ${Date.now() - questionTimingStart} ms after key press)`);
+    if (isTranscriptOfSilence(transcript)) { ignoreAccidentalPress(`transcript was only "${transcript}"`); return; }
+    await companionSession.ask(transcript, { screenshotsPromise });
   } catch (error) {
     reportStatus('error', `Transcription failed: ${error.message}`);
   }
 }
 
 async function cancelListening() {
+  screenshotsTakenAtKeyPress = null;
   await recorderController.stop();
   reportStatus('idle', '');
 }
@@ -230,15 +261,21 @@ function registerIpcHandlers() {
     const previousPushToTalkKeys = environment.PUSH_TO_TALK_KEYS;
     saveSettings(incomingSettings, environment);
     rebuildProviders();
+    applyMicrophoneSetting();
     if (environment.PUSH_TO_TALK_KEYS !== previousPushToTalkKeys) restartPushToTalk();
     reportStatus(providerSetupProblem ? 'setup' : 'idle', idleHint());
     return { setupProblem: providerSetupProblem };
   });
   ipcMain.handle('settings:test-gemini', (_event, { apiKey, modelName }) => checkGeminiKey({ apiKey, modelName }));
-  ipcMain.handle('settings:test-groq', (_event, { apiKey }) => checkGroqKey({ apiKey }));
+  ipcMain.handle('settings:test-groq', (_event, { apiKey, visionModel }) => checkGroqKey({ apiKey, visionModel }));
   ipcMain.handle('settings:open-link', (_event, linkUrl) => {
     if (ALLOWED_EXTERNAL_LINK_PREFIXES.some((prefix) => String(linkUrl).startsWith(prefix))) shell.openExternal(linkUrl);
   });
+}
+
+/** KEEP_MIC_READY (default true) keeps the microphone open so the first word is never clipped. */
+function applyMicrophoneSetting() {
+  recorderController.setKeepMicReady(String(environment.KEEP_MIC_READY || 'true').toLowerCase() !== 'false');
 }
 
 function toggleMic() {
@@ -272,7 +309,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => panelWindow?.show());
-  app.setAppUserModelId('what.the.flick.is.this');
+  app.setAppUserModelId('what.the.flick');
 
   app.whenReady().then(() => {
     configureMicrophonePermission();
@@ -280,14 +317,16 @@ if (!app.requestSingleInstanceLock()) {
 
     overlayManager = new OverlayManager({ excludeFromCapture });
     boardWindow = new BoardWindow({});
+    boardWindow.preload();
     recorderController = new RecorderController();
+    applyMicrophoneSetting();
     audioPlayer = new AudioPlayer();
     usageCounter = new UsageCounter({ storageFolder: app.getPath('userData'), onChange: sendUsageToPanel });
     setGeminiRequestListener((modelName) => usageCounter.recordRequest(modelName));
 
     const { llmProvider, ttsProvider } = rebuildProviders();
 
-    const captureWithOptionalHiding = async () => {
+    captureScreensForQuestion = async () => {
       if (excludeFromCapture) return captureAllScreens();
       overlayManager.setVisible(false);
       await new Promise((resolve) => setTimeout(resolve, 120));
@@ -297,7 +336,8 @@ if (!app.requestSingleInstanceLock()) {
     companionSession = new CompanionSession({
       llm: llmProvider,
       tts: ttsProvider,
-      captureScreens: captureWithOptionalHiding,
+      captureScreens: captureScreensForQuestion,
+      log,
       overlay: overlayManager,
       board: boardWindow,
       reportStatus,

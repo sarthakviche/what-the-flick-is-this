@@ -1,4 +1,4 @@
-# "What the flick is this": plan and architecture
+# "What the flick": plan and architecture
 
 ## Decision (read this first)
 

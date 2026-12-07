@@ -1,4 +1,5 @@
 'use strict';
+const { DEFAULT_GROQ_VISION_MODEL } = require('../providers/llm/groq');
 const { RESPONSE_JSON_SCHEMA, toGeminiSchema } = require('../core/schema');
 const { buildModelsToTry, postToGeminiWithFallback } = require('../providers/geminiRequest');
 const { HttpError } = require('../providers/http');
@@ -39,7 +40,8 @@ async function checkGeminiKey({ apiKey, modelName }) {
 }
 
 /** Groq keys are checked by listing models, which costs nothing. */
-async function checkGroqKey({ apiKey }) {
+/** Also checks that the Groq vision model used as the fast backup still exists (Groq renames models often). */
+async function checkGroqKey({ apiKey, visionModel = DEFAULT_GROQ_VISION_MODEL }) {
   if (!apiKey) return { isOk: false, message: 'No Groq key. That is fine, it is optional.' };
   try {
     const response = await fetch('https://api.groq.com/openai/v1/models', {
@@ -47,7 +49,18 @@ async function checkGroqKey({ apiKey }) {
       signal: AbortSignal.timeout(20000),
     });
     const bodyText = await response.text();
-    if (response.ok) return { isOk: true, message: 'Groq key works.' };
+    if (!response.ok) return { isOk: false, message: explainHttpStatus('Groq', response.status, bodyText) };
+    const availableModelIds = (JSON.parse(bodyText).data || []).map((model) => model.id);
+    const chosenVisionModel = visionModel || DEFAULT_GROQ_VISION_MODEL;
+    if (chosenVisionModel.toLowerCase() === 'none' || availableModelIds.includes(chosenVisionModel)) {
+      return { isOk: true, message: 'Groq key works. Fast voice input is on, and Groq steps in when Gemini is slow.' };
+    }
+    const visionLookingModels = availableModelIds.filter((modelId) => /vision|vl|qwen|scout|maverick|llava/i.test(modelId));
+    return {
+      isOk: true,
+      message: `Groq key works for voice input, but the backup model "${chosenVisionModel}" is not on Groq any more. `
+        + (visionLookingModels.length ? `Try one of these in "groq backup model": ${visionLookingModels.join(', ')}.` : 'Groq lists no vision model right now, so Gemini answers alone.'),
+    };
     return { isOk: false, message: explainHttpStatus('Groq', response.status, bodyText) };
   } catch (error) {
     return { isOk: false, message: `Could not reach Groq: ${error.message}` };

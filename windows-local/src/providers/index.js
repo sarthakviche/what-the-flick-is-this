@@ -1,6 +1,8 @@
 'use strict';
 const { GeminiLlmProvider } = require('./llm/gemini');
 const { OllamaLlmProvider } = require('./llm/ollama');
+const { GroqVisionLlmProvider, DEFAULT_GROQ_VISION_MODEL } = require('./llm/groq');
+const { RacingLlmProvider, DEFAULT_BACKUP_DELAY_MILLISECONDS } = require('./llm/racing');
 const { GeminiSttProvider } = require('./stt/gemini');
 const { FasterWhisperSttProvider } = require('./stt/fasterWhisper');
 const { GroqSttProvider } = require('./stt/groq');
@@ -12,15 +14,34 @@ const { SilentTtsProvider } = require('./tts/none');
 const { DEFAULT_GEMINI_MODEL, parseModelList, buildModelsToTry } = require('./geminiRequest');
 
 /** Provider factories. To add a provider: write one file implementing the interface and add one line here. */
-function createLlmProvider(env) {
+function createGroqVisionProvider(env) {
+  return new GroqVisionLlmProvider({ apiKey: env.GROQ_API_KEY, model: env.GROQ_VISION_MODEL || DEFAULT_GROQ_VISION_MODEL });
+}
+
+/** True when a Groq key exists and the Groq vision backup was not switched off (GROQ_VISION_MODEL=none). */
+function isGroqBackupEnabled(env) {
+  return Boolean(env.GROQ_API_KEY) && String(env.GROQ_VISION_MODEL || '').toLowerCase() !== 'none';
+}
+
+function createLlmProvider(env, log = () => {}) {
   const providerName = (env.LLM_PROVIDER || 'gemini').toLowerCase();
   if (providerName === 'gemini') {
-    return new GeminiLlmProvider({
+    const geminiProvider = new GeminiLlmProvider({
       apiKey: env.GEMINI_API_KEY,
       model: env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
       fallbackModels: buildModelsToTry(env.GEMINI_MODEL, parseModelList(env.GEMINI_FALLBACK_MODELS)).slice(1),
     });
+    if (!isGroqBackupEnabled(env)) return geminiProvider;
+    // With a Groq key, Groq steps in when free Gemini is slow or overloaded.
+    const configuredDelay = Number(env.BACKUP_AFTER_MILLISECONDS);
+    return new RacingLlmProvider({
+      primary: geminiProvider,
+      backup: createGroqVisionProvider(env),
+      backupDelayMilliseconds: Number.isFinite(configuredDelay) && configuredDelay >= 0 && env.BACKUP_AFTER_MILLISECONDS !== '' ? configuredDelay : DEFAULT_BACKUP_DELAY_MILLISECONDS,
+      log,
+    });
   }
+  if (providerName === 'groq') return createGroqVisionProvider(env);
   if (providerName === 'ollama') {
     return new OllamaLlmProvider({
       host: env.OLLAMA_HOST || 'http://127.0.0.1:11434',
@@ -28,7 +49,7 @@ function createLlmProvider(env) {
       boxOrder: env.OLLAMA_BOX_ORDER || 'yxyx',
     });
   }
-  throw new Error(`Unknown LLM_PROVIDER "${providerName}". Use gemini or ollama.`);
+  throw new Error(`Unknown LLM_PROVIDER "${providerName}". Use gemini, groq or ollama.`);
 }
 
 /** "auto" uses Groq's free Whisper when a Groq key exists, so voice input does not spend Gemini quota. */
@@ -77,4 +98,4 @@ function createTtsProvider(env, log, kokoroCollaborators = null) {
   throw new Error(`Unknown TTS_PROVIDER "${providerName}". Use kokoro, sapi, piper or none.`);
 }
 
-module.exports = { DEFAULT_GEMINI_MODEL, resolveSttProviderName, createLlmProvider, createSttProvider, createTtsProvider };
+module.exports = { DEFAULT_GEMINI_MODEL, isGroqBackupEnabled, resolveSttProviderName, createLlmProvider, createSttProvider, createTtsProvider };

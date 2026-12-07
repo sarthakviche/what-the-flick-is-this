@@ -89,9 +89,44 @@ async function appendLine({ kind, content, lang, caption }) {
   scrollToBottom();
 }
 
+/** The "thinking..." note is only there until the answer (or a problem) arrives. */
+function removeThinkingNote() {
+  for (const thinkingNote of boardElement.querySelectorAll('.line.thinking')) thinkingNote.remove();
+}
+
+function showThinkingNote(questionText) {
+  removeThinkingNote();
+  const wrapper = document.createElement('div');
+  wrapper.className = 'line thinking';
+  const noteElement = document.createElement('span');
+  noteElement.textContent = 'hmm, reading your screen';
+  const dotsElement = document.createElement('span');
+  dotsElement.className = 'dots';
+  wrapper.append(noteElement, dotsElement);
+  if (questionText) {
+    const questionElement = document.createElement('span');
+    questionElement.className = 'question';
+    questionElement.textContent = `"${questionText}"`;
+    wrapper.appendChild(questionElement);
+  }
+  boardElement.appendChild(wrapper);
+  scrollToBottom();
+}
+
+function showProblem(problemText) {
+  removeThinkingNote();
+  const wrapper = document.createElement('div');
+  wrapper.className = 'line problem';
+  wrapper.textContent = `oops: ${problemText}`;
+  boardElement.appendChild(wrapper);
+  scrollToBottom();
+}
+
 // Lines are chained so async diagrams cannot reorder behind faster lines.
 let appendQueue = Promise.resolve();
-window.flick.on('board:append', (line) => { appendQueue = appendQueue.then(() => appendLine(line)).catch(() => {}); });
+window.flick.on('board:append', (line) => { appendQueue = appendQueue.then(() => { removeThinkingNote(); return appendLine(line); }).catch(() => {}); });
 window.flick.on('board:clear', () => { appendQueue = appendQueue.then(() => { boardElement.innerHTML = ''; }); });
+window.flick.on('board:thinking', (questionText) => { appendQueue = appendQueue.then(() => showThinkingNote(questionText)).catch(() => {}); });
+window.flick.on('board:error', (problemText) => { appendQueue = appendQueue.then(() => showProblem(problemText)).catch(() => {}); });
 document.getElementById('clear').addEventListener('click', () => { boardElement.innerHTML = ''; });
 document.getElementById('close').addEventListener('click', () => window.flick.send('board:close'));

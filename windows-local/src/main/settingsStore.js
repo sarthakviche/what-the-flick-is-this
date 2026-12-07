@@ -12,6 +12,8 @@ const dotenv = require('dotenv');
 const EDITABLE_SETTING_NAMES = [
   'GEMINI_API_KEY',
   'GROQ_API_KEY',
+  'GROQ_VISION_MODEL',
+  'KEEP_MIC_READY',
   'LLM_PROVIDER',
   'STT_PROVIDER',
   'TTS_PROVIDER',
